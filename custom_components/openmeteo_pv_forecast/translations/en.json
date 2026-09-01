@@ -1,0 +1,69 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Open-Meteo PV Forecast",
+        "description": "Describe your solar panels. Location defaults to your Home Assistant location.",
+        "data": {
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "altitude": "Altitude (m)",
+          "panel_kwp": "Panel capacity (kWp)",
+          "tilt": "Tilt (degrees, 0 = flat)",
+          "azimuth": "Azimuth (degrees, 180 = south)",
+          "inverter_efficiency": "Inverter efficiency (0-1)",
+          "production_sensor": "Actual production sensor (optional)"
+        }
+      },
+      "advanced": {
+        "title": "Weather model and system losses",
+        "description": "The defaults are sensible for most installations. Losses are fractions between 0 and 1.",
+        "data": {
+          "weather_model": "Weather model",
+          "wiring_loss": "Wiring loss",
+          "soiling_loss": "Soiling loss",
+          "shading_loss": "Shading loss",
+          "mismatch_loss": "Mismatch loss"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to Open-Meteo",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "Open-Meteo PV Forecast is already set up. Use Configure on the existing entry to change your settings."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Open-Meteo PV Forecast settings",
+        "data": {
+          "panel_kwp": "Panel capacity (kWp)",
+          "tilt": "Tilt (degrees)",
+          "azimuth": "Azimuth (degrees)",
+          "inverter_efficiency": "Inverter efficiency (0-1)",
+          "production_sensor": "Actual production sensor (optional)",
+          "weather_model": "Weather model",
+          "wiring_loss": "Wiring loss",
+          "soiling_loss": "Soiling loss",
+          "shading_loss": "Shading loss",
+          "mismatch_loss": "Mismatch loss"
+        }
+      }
+    }
+  },
+  "selector": {
+    "weather_model": {
+      "options": {
+        "best_match": "Best match (automatic)",
+        "icon_eu": "DWD ICON-EU (Europe, high resolution)",
+        "icon_global": "DWD ICON (global)",
+        "gfs_global": "NOAA GFS (global)",
+        "ecmwf_ifs04": "ECMWF IFS (global)",
+        "meteofrance_seamless": "Meteo-France (Europe)"
+      }
+    }
+  }
+}

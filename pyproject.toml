@@ -1,0 +1,12 @@
+# This repository ships a Home Assistant custom integration, not a Python
+# package — there is no build backend and nothing here is pip-installable.
+# The only thing pyproject.toml still does is configure pytest.
+#
+# `pythonpath` puts the component directory on sys.path so the two
+# HA-free modules (client.py, model.py) import as plain top-level modules.
+# Importing them via the package (`openmeteo_pv_forecast.client`) would
+# execute the component's __init__.py, which imports homeassistant — and
+# the test suite deliberately does not depend on Home Assistant.
+[tool.pytest.ini_options]
+pythonpath = ["custom_components/openmeteo_pv_forecast", "tests"]
+testpaths = ["tests"]
