@@ -14,6 +14,8 @@ All of them assume the default sensor names. If yours differ, adjust the
 Uses only cards built into Home Assistant. Good enough if you just want to
 know today's and tomorrow's totals.
 
+![The three forecast sensors — today, tomorrow and right now — listed in a plain Home Assistant entities card](images/card-entities.png)
+
 ```yaml
 type: entities
 title: Solar Forecast
@@ -32,6 +34,8 @@ entities:
 
 This is the one worth having — the shape of the day tells you far more than a
 daily total does.
+
+![The hourly forecast drawn as an amber bar chart, with a marker on the current hour and the day's total in the card header](images/forecast-card.png)
 
 **Requires** the [apexcharts-card](https://github.com/RomRider/apexcharts-card)
 custom card. Install it through HACS: **HACS → Frontend → search
@@ -88,6 +92,8 @@ series:
 
 Same chart, plus two buttons to flip between today and tomorrow. This is what
 I actually run.
+
+![The same hourly bar chart with Today and Tomorrow selector chips above it, the Today chip selected](images/card-toggle.png)
 
 **Requires** three custom cards from HACS → Frontend:
 [apexcharts-card](https://github.com/RomRider/apexcharts-card),

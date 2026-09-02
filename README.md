@@ -9,6 +9,13 @@ Know how much electricity your solar panels will make today and tomorrow —
 hour by hour, in Home Assistant, with **no API key, no account, and no
 subscription**.
 
+![The hourly solar forecast shown as a bar chart in Home Assistant, with a marker on the current hour and the day's total in the header](docs/images/forecast-card.png)
+
+*The hourly forecast on a Home Assistant dashboard, drawn with
+[apexcharts-card](https://github.com/RomRider/apexcharts-card). The YAML is in
+[docs/dashboard-card.md](docs/dashboard-card.md) — along with a version that
+needs no custom cards at all.*
+
 ---
 
 ## Why this exists
