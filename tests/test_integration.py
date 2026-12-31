@@ -5,11 +5,15 @@ DataFrame's column names. Nothing else verifies that `_parse_response()`'s
 output is actually shaped the way `PVModel.forecast()` expects, so a column
 rename in client.py could break real consumers while both files stay green.
 """
-import pandas as pd
+from unittest.mock import patch
 
-from client import _parse_response
-from model import PVModel
+import pandas as pd
+import pytest
+
+from client import OpenMeteoClient, _parse_response
+from model import PVModel, forecast_window
 from test_client import _FakeHourly, _FakeResponse
+from test_model import _model
 
 
 def test_client_output_feeds_model_forecast_without_error():
@@ -55,3 +59,32 @@ def test_client_output_feeds_model_forecast_without_error():
     # none overnight.
     assert forecast_df["p_ac_kw"].max() > 0.0
     assert forecast_df["p_ac_kw"].min() == 0.0
+
+
+def test_forecast_recovers_after_a_failed_request_and_a_partial_response():
+    hour = pd.Timestamp("2026-06-21 12:00", tz="UTC")
+    now = hour.tz_convert("Europe/Copenhagen") + pd.Timedelta(minutes=20)
+    client = OpenMeteoClient(lat=55.6761, lon=12.5683)
+    model = _model()
+
+    def response(temperature):
+        start = hour - pd.Timedelta(hours=36)
+        sun = [[level if 8 <= h % 24 <= 16 else 0.0 for h in range(96)]
+               for level in (850.0, 700.0, 150.0)]
+        temperatures = [22.0] * 96
+        temperatures[36] = temperature
+        variables = [*sun, temperatures, [2.0] * 96, [15.0] * 96, [0.0] * 96]
+        return _FakeResponse(_FakeHourly(int(start.timestamp()), 3600, 96, variables))
+
+    with patch("client.openmeteo_requests.Client") as upstream:
+        upstream.return_value.weather_api.side_effect = [
+            ConnectionError("offline"), [response(float("nan"))], [response(22.0)],
+        ]
+        with pytest.raises(ConnectionError):
+            client.fetch()
+        with pytest.raises(ValueError, match="p_ac_kw"):
+            forecast_window(model.forecast(client.fetch()), now)
+        current, chart = forecast_window(model.forecast(client.fetch()), now)
+
+    assert 5.5 < current < 6.5
+    assert chart.loc[now.floor("h"), "p_ac_kw"] == current

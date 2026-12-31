@@ -1,6 +1,7 @@
 import pandas as pd
+import pytest
 
-from model import PVModel
+from model import PVModel, forecast_window
 
 
 def _weather_frame(index, ghi, dni, dhi, temp_air=15.0, cloud_cover=0.0):
@@ -38,6 +39,29 @@ def test_forecast_is_zero_without_irradiance():
     forecast = _model().forecast(weather)
 
     assert forecast["p_ac_kw"].iloc[0] == 0.0
+
+
+def test_zero_irradiance_after_sunrise_is_still_zero_power():
+    # An hourly radiation average can still be zero just after sunrise.
+    index = pd.date_range("2026-12-31 08:00", periods=1, freq="h", tz="UTC")
+    weather = _weather_frame(index, ghi=[0.0], dni=[0.0], dhi=[0.0])
+    curve = _model().forecast(weather)
+    row = curve.iloc[0]
+
+    assert row["solar_elev"] > 0
+    assert row["poa_irr"] == row["p_dc_kw"] == row["p_ac_kw"] == 0.0
+    assert row["cell_temp"] == row["temp_air"]
+
+
+@pytest.mark.parametrize("missing", ["ghi", "dni", "dhi"])
+def test_missing_irradiance_is_not_a_measured_zero(missing):
+    index = pd.date_range("2026-12-31 08:00", periods=1, freq="h", tz="UTC")
+    weather = _weather_frame(index, ghi=[0.0], dni=[0.0], dhi=[0.0])
+    weather[missing] = float("nan")
+    curve = _model().forecast(weather)
+
+    with pytest.raises(ValueError, match="p_ac_kw"):
+        forecast_window(curve, curve.index[0])
 
 
 def test_forecast_is_within_panel_bounds_at_midday():
@@ -91,3 +115,67 @@ def test_daily_summary_peak_hour_is_none_when_forecast_is_all_zero():
     assert len(summary) == 1
     assert summary["kwh_total"].iloc[0] == 0.0
     assert summary["peak_hour"].iloc[0] is None
+
+
+def _forecast_across_midnight():
+    # Hourly UTC observations arrive on the half-hour in India.
+    index = pd.date_range("2026-06-20 18:00", periods=49, freq="h", tz="UTC")
+    return pd.DataFrame(
+        {"p_ac_kw": [0.2, 0.0, 0.4, 0.7] + [0.0] * 45, "temp_air": 18.0, "cloud_cover": 10.0},
+        index=index.tz_convert("Asia/Kolkata"),
+    )
+
+
+def test_forecast_window_keeps_the_current_block_across_local_midnight():
+    curve = _forecast_across_midnight()
+    # At 00:05 the current block starts at 23:30, before today's chart.
+    now = curve.index[0] + pd.Timedelta(minutes=35)
+    current, chart = forecast_window(curve, now)
+    assert current == 0.2
+    pd.testing.assert_frame_equal(chart, curve.iloc[1:])
+
+    # At 00:45 the 00:30 block is current. Yesterday's gap no longer matters.
+    curve.iloc[0, 0] = float("nan")
+    current, chart = forecast_window(curve, now + pd.Timedelta(minutes=40))
+    assert current == 0.0
+    pd.testing.assert_frame_equal(chart, curve.iloc[1:])
+
+
+@pytest.mark.parametrize("row, column, value", [
+    (0, "p_ac_kw", float("nan")),  # current block, not on today's chart
+    (1, "p_ac_kw", float("inf")),
+    (2, "temp_air", float("-inf")),
+    (3, "cloud_cover", float("nan")),
+])
+def test_forecast_window_rejects_nonfinite_sensor_data(row, column, value):
+    curve = _forecast_across_midnight()
+    curve.loc[curve.index[row], column] = value
+    now = curve.index[0] + pd.Timedelta(minutes=35)
+    with pytest.raises(ValueError, match=column):
+        forecast_window(curve, now)
+
+
+def test_forecast_window_rejects_a_missing_current_hour():
+    curve = _forecast_across_midnight()
+    for now in (curve.index[0] - pd.Timedelta(minutes=1), curve.index[-1] + pd.Timedelta(hours=1)):
+        with pytest.raises(ValueError, match="current hour"):
+            forecast_window(curve, now)
+
+
+@pytest.mark.parametrize("row", [1, 12, 48])
+def test_forecast_window_rejects_a_short_day_even_with_finite_values(row):
+    curve = _forecast_across_midnight()
+    now = curve.index[6]
+    with pytest.raises(ValueError, match="Incomplete hourly forecast"):
+        forecast_window(curve.drop(curve.index[row]), now)
+
+
+@pytest.mark.parametrize("date, hours", [("2026-03-29", 47), ("2026-10-25", 49)])
+def test_forecast_window_accepts_both_local_days_across_dst(date, hours):
+    index = pd.date_range(date, periods=hours, freq="h", tz="Europe/Copenhagen")
+    curve = pd.DataFrame(
+        {"p_ac_kw": 0.0, "temp_air": 18.0, "cloud_cover": 10.0}, index=index,
+    )
+    current, chart = forecast_window(curve, index[12])
+    assert current == 0.0
+    pd.testing.assert_frame_equal(chart, curve)
