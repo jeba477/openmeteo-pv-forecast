@@ -35,7 +35,7 @@ from .const import (
     DEFAULT_WIRING_LOSS,
     DOMAIN,
 )
-from .model import PVModel
+from .model import PVModel, forecast_window
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -108,6 +108,10 @@ class OpenMeteoPVCoordinator(DataUpdateCoordinator):
             timezone = str(self.hass.config.time_zone)
             now_exact = pd.Timestamp.now(tz=timezone)
 
+            # Reject a partial curve before sum() can silently skip a gap
+            # and the incomplete total can enter calibration history.
+            current_kw, chart_hours = forecast_window(hourly_df, now_exact)
+
             today = now_exact.strftime("%Y-%m-%d")
             tomorrow_date = now_exact.date() + timedelta(days=1)
 
@@ -145,28 +149,13 @@ class OpenMeteoPVCoordinator(DataUpdateCoordinator):
 
             # Flat array for charting cards (ApexCharts data_generator).
             hourly_forecast = []
-            # .normalize()/.floor("D") both raise on spring-forward-at-midnight
-            # days (Santiago, Beirut, Havana); replace() sidesteps DST entirely
-            # by only touching the wall-clock fields.
-            today_start = now_exact.replace(hour=0, minute=0, second=0, microsecond=0)
-            for ts, row in hourly_df.iterrows():
-                if ts >= today_start:
-                    hourly_forecast.append({
-                        "datetime": ts.isoformat(),
-                        "forecast": round(row["p_ac_kw"], 3),
-                        "temperature": round(row["temp_air"], 1),
-                        "cloud_cover": round(row["cloud_cover"], 0),
-                    })
-
-            # The index is built on whole UTC hours, so in a timezone with a
-            # half- or quarter-hour offset (India, Nepal, Newfoundland, parts
-            # of Australia) no entry ever lands on a whole local hour and an
-            # exact-match lookup would leave this stuck at 0.0 forever.
-            # asof() takes the most recent hour block at or before now.
-            current_kw = 0.0
-            current_ts = hourly_df.index.asof(now_exact)
-            if pd.notna(current_ts):
-                current_kw = float(hourly_df.loc[current_ts, "p_ac_kw"])
+            for ts, row in chart_hours.iterrows():
+                hourly_forecast.append({
+                    "datetime": ts.isoformat(),
+                    "forecast": round(row["p_ac_kw"], 3),
+                    "temperature": round(row["temp_air"], 1),
+                    "cloud_cover": round(row["cloud_cover"], 0),
+                })
 
             return {
                 "today_kwh": round(today_kwh, 2),

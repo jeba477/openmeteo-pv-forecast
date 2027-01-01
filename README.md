@@ -206,7 +206,11 @@ that first. If it still doesn't appear, check
 **The sensors say `unavailable` or `unknown`.**
 Give it a few minutes for the first fetch. If it persists, check
 **Settings → System → Logs** for `openmeteo_pv_forecast`. The most common
-cause is that Home Assistant can't reach `api.open-meteo.com`.
+cause is that Home Assistant can't reach `api.open-meteo.com`. A partial
+response can also leave the sensors unavailable until the next complete
+update. Before calibration, it checks that today and tomorrow have all
+their hourly readings and the chart contains only finite values. Three
+explicit zero irradiance readings give zero power even just after sunrise.
 
 **The numbers are consistently too high or too low.**
 That's exactly what [self-calibration](#self-calibration-optional) is for. If
